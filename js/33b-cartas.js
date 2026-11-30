@@ -23,9 +23,11 @@ function cartaDish(escId){
 function cartaUds(p){ const n=parseFloat(p&&p.uds); return n>0?n:1; }
 
 function cartaCalc(c){
-  const out={secciones:[],coste:0,neto:0,pvp:0,costeP:0,netoP:0,nPlatos:0,sinPvp:0,faltan:0};
+  // coste/neto: totales de "un plato de cada". cFc/cFcP: coste SOLO de platos con PVP,
+  // para que un plato sin precio no infle el food cost (su PVP cuenta como 0).
+  const out={secciones:[],coste:0,neto:0,pvp:0,costeP:0,netoP:0,cFc:0,cFcP:0,nPlatos:0,sinPvp:0,faltan:0};
   ((c&&c.secciones)||[]).forEach(s=>{
-    const sec={s,platos:[],coste:0,neto:0,costeP:0,netoP:0};
+    const sec={s,platos:[],coste:0,neto:0,costeP:0,netoP:0,cFc:0,cFcP:0};
     (s.platos||[]).forEach(p=>{
       const d=cartaDish(p.escId);
       if(!d){ out.faltan++; sec.platos.push({p,d:null}); return; }
@@ -33,16 +35,18 @@ function cartaCalc(c){
       sec.platos.push({p,d,u});
       sec.coste+=d.coste; sec.neto+=d.neto;
       sec.costeP+=d.coste*u; sec.netoP+=d.neto*u;
+      if(d.neto>0){ sec.cFc+=d.coste; sec.cFcP+=d.coste*u; }
       out.nPlatos++; if(!(d.pvp>0)) out.sinPvp++;
       out.pvp+=d.pvp;
     });
-    sec.fc=sec.neto>0?sec.coste/sec.neto*100:null;
-    sec.fcP=sec.netoP>0?sec.costeP/sec.netoP*100:null;
+    sec.fc=sec.neto>0?sec.cFc/sec.neto*100:null;
+    sec.fcP=sec.netoP>0?sec.cFcP/sec.netoP*100:null;
     out.coste+=sec.coste; out.neto+=sec.neto; out.costeP+=sec.costeP; out.netoP+=sec.netoP;
+    out.cFc+=sec.cFc; out.cFcP+=sec.cFcP;
     out.secciones.push(sec);
   });
-  out.fc=out.neto>0?out.coste/out.neto*100:null;     // media simple (todos los platos pesan igual)
-  out.fcP=out.netoP>0?out.costeP/out.netoP*100:null; // ponderada por raciones previstas
+  out.fc=out.neto>0?out.cFc/out.neto*100:null;     // media simple (todos los platos pesan igual)
+  out.fcP=out.netoP>0?out.cFcP/out.netoP*100:null; // ponderada por raciones previstas
   out.usaUds=((c&&c.secciones)||[]).some(s=>(s.platos||[]).some(p=>parseFloat(p.uds)>0));
   return out;
 }
@@ -69,7 +73,7 @@ function cartaIngredientes(c){
         walk(sub,mult*fraccion,dishName,depth+1);
         return;
       }
-      if(ing.type==='subesc'||ing.type==='fracsubesc'){ /* elaboración borrada: se trata como ingrediente libre */ }
+      // (si la elaboración vinculada se borró, la línea se trata como ingrediente libre)
       const merma=parseFloat(ing.merma)||0;
       const factor=merma>0&&merma<100?1/(1-merma/100):1;
       const nombre=ing.nombre||'(sin nombre)';
@@ -116,7 +120,7 @@ function cartaModalHTML(){
           <div class="fg"><label>Food cost objetivo %</label><input type="number" id="car-fcobj" min="1" max="100" step="1" value="30" oninput="cartaField('fcObj',this.value)"/></div>
           <div class="fg"><label>Notas</label><input type="text" id="car-notas" placeholder="Temporada, observaciones…" oninput="cartaField('notas',this.value)"/></div>
         </div>
-        <div class="resumen-kpis" id="car-kpis" style="margin:10px 0 14px"></div>
+        <div id="car-kpis" style="margin:10px 0 14px"></div>
         <div class="tabs" style="margin-bottom:12px">
           <button class="tab" id="car-tab-platos" onclick="cartaSetTab('platos')">Platos y food cost</button>
           <button class="tab" id="car-tab-ings" onclick="cartaSetTab('ings')">Ingredientes y elaboraciones</button>
@@ -160,7 +164,7 @@ function cartaRender(){
       ?`<span style="font-size:10px;background:#dbeafe;color:#1d4ed8;border-radius:10px;padding:1px 7px;font-weight:600">Global</span>`
       :`<span style="font-size:10px;background:#f3e8ff;color:#7c3aed;border-radius:10px;padding:1px 7px;font-weight:600">${escHtml(rest)}</span>`;
     const fc=k.usaUds?k.fcP:k.fc;
-    const secs=k.secciones.map(s=>`<div class="men-course"><div class="men-course-title">${escHtml(s.s.titulo||'Sección')} <span class="men-tipo">${s.platos.length} platos · FC ${cartaFcTxt(s.fc)}</span></div><div class="men-dish"><span class="men-dish-name">${s.platos.filter(p=>p.d).map(p=>escHtml(p.d.nombre)).join(' · ')||'—'}</span></div></div>`).join('');
+    const secs=k.secciones.map(s=>`<div class="men-course"><div class="men-course-title">${escHtml(s.s.titulo||'Sección')} <span class="men-tipo">${s.platos.length} platos · FC ${cartaFcTxt(k.usaUds?s.fcP:s.fc)}</span></div><div class="men-dish"><span class="men-dish-name">${s.platos.filter(p=>p.d).map(p=>escHtml(p.d.nombre)).join(' · ')||'—'}</span></div></div>`).join('');
     return `<div class="men-card" onclick="cartaOpenModal('${id}')">
       <div class="men-card-hd">
         <div>
@@ -280,7 +284,6 @@ function cartaRenderAll(){
     +(k.faltan?`<div class="men-warn" style="margin-top:6px">${k.faltan} plato${k.faltan>1?'s':''} eliminado${k.faltan>1?'s':''} de Escandallos. Quítalo${k.faltan>1?'s':''} de la carta.</div>`:'');
   const body=document.getElementById('car-body'); if(!body) return;
   if(_cartaTab==='ings'){ body.innerHTML=cartaIngsHTML(x,k); return; }
-  // Si ya hay un input con foco (buscador), no lo destruyas al recalcular: solo se redibuja en acciones explícitas
   body.innerHTML=k.secciones.map((sec,si)=>{
     const rows=sec.platos.map(({p,d,u},pi)=>{
       if(!d) return `<div class="men-opt missing"><span class="men-opt-name">⚠ Plato eliminado</span><button class="btn btn-ghost btn-xs" onclick="cartaDelPlato(${si},${pi})">✕</button></div>`;
@@ -298,7 +301,7 @@ function cartaRenderAll(){
     return `<div class="men-bloque">
       <div class="men-bloque-hd">
         <input type="text" value="${escAttr(sec.s.titulo||'')}" placeholder="Nombre de la sección (Entrantes, Postres…)" oninput="cartaSetTitulo(${si},this.value)" class="men-bloque-titulo"/>
-        <span class="pk-mut" style="font-size:12px">FC sección <strong>${cartaFcTxt(sec.fc)}</strong> · coste medio ${sec.platos.length?escFmt(sec.coste/sec.platos.filter(p=>p.d).length||0):'—'}</span>
+        <span class="pk-mut" style="font-size:12px">FC sección <strong>${cartaFcTxt(k.usaUds?sec.fcP:sec.fc)}</strong> · coste medio ${sec.platos.some(p=>p.d)?escFmt(sec.coste/sec.platos.filter(p=>p.d).length):'—'}</span>
         <button class="btn btn-ghost btn-xs" onclick="cartaMoveSeccion(${si},-1)" title="Subir">↑</button>
         <button class="btn btn-ghost btn-xs" onclick="cartaMoveSeccion(${si},1)" title="Bajar">↓</button>
         <button class="btn btn-ghost btn-xs" onclick="cartaDelSeccion(${si})" title="Eliminar sección" style="color:#dc2626">✕</button>
@@ -377,7 +380,7 @@ function cartaExportPDF(){
   if(!k.nPlatos){toast('Añade platos antes de exportar','#dc2626');return;}
   const fc=k.usaUds?k.fcP:k.fc;
   const td='padding:4px 8px;font-size:12px;border-bottom:1px solid #e5e7eb';
-  const secs=k.secciones.map(s=>`<tr style="background:#f0f4ff"><td colspan="5" style="padding:7px 8px;font-weight:700;font-size:13px">${escHtml(s.s.titulo||'Sección')} <span style="font-weight:400;color:#888;font-size:11px">FC ${cartaFcTxt(s.fc)}</span></td></tr>`
+  const secs=k.secciones.map(s=>`<tr style="background:#f0f4ff"><td colspan="5" style="padding:7px 8px;font-weight:700;font-size:13px">${escHtml(s.s.titulo||'Sección')} <span style="font-weight:400;color:#888;font-size:11px">FC ${cartaFcTxt(k.usaUds?s.fcP:s.fc)}</span></td></tr>`
     +s.platos.filter(p=>p.d).map(({d:p,u})=>`<tr><td style="${td}">${escHtml(p.nombre)}${u!==1?` <em>(${u} uds)</em>`:''}</td><td style="${td};text-align:right">${escFmt(p.coste)}</td><td style="${td};text-align:right">${p.pvp>0?escFmt(p.pvp):'—'}</td><td style="${td};text-align:right"><strong>${cartaFcTxt(p.fc)}</strong></td><td style="${td}"></td></tr>`).join('')).join('');
   const el=x.elabs.map(e=>`<tr><td style="${td}">${escHtml(e.nombre)}</td><td style="${td};text-align:right">${cartaFmtQty(e.qty,e.unidad)}</td><td style="${td};text-align:right">${escFmt(e.coste)}</td><td style="${td}">${[...e.platos].map(escHtml).join(', ')}</td></tr>`).join('');
   const ig=x.ings.map(i=>`<tr><td style="${td}">${escHtml(i.nombre)}</td><td style="${td}">${escHtml(i.proveedor)}</td><td style="${td};text-align:right">${cartaFmtQty(i.neta,i.unidad)}</td><td style="${td};text-align:right">${cartaFmtQty(i.bruta,i.unidad)}</td><td style="${td};text-align:right">${escFmt(i.coste)}</td></tr>`).join('');
