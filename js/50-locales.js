@@ -191,9 +191,9 @@ function _userRests(a){
 async function _buildRenameUpdates(oldName, newName){
   const get = path => fbDb.ref(path).once('value').then(s => s.val(), e => { throw new Error('no se pudo leer "'+path+'" ('+(e.code||e.message||e)+')'); });
   const oldKey = restKey(oldName), newKey = restKey(newName);
-  const [ordersV, albV, extraV, reviewV, wishV, escV, menV, authV, phonesV, schedV, invV, movV, favV] = await Promise.all([
+  const [ordersV, albV, extraV, reviewV, wishV, escV, menV, cartaV, authV, phonesV, schedV, invV, movV, favV] = await Promise.all([
     get('orders'), get('albaranes'), get('extraExpenses'), get('pendingReview'), get('wishlist'),
-    get('escandallos'), get('menus'), get('authUsers'), get('globalCfg/localPhones'),
+    get('escandallos'), get('menus'), get('cartas'), get('authUsers'), get('globalCfg/localPhones'),
     get('schedules/'+oldKey), get('inventory/'+oldKey), get('inventoryMovements/'+oldKey), get('favorites/'+oldKey)
   ]);
   const up = {};
@@ -206,8 +206,8 @@ async function _buildRenameUpdates(oldName, newName){
       _repairRecord(col, k, r, up, col+'/'+k);
     });
   });
-  // Escandallos y menús usan `restaurante`
-  [['escandallos',escV],['menus',menV]].forEach(([col, val]) => {
+  // Escandallos, menús y cartas usan `restaurante`
+  [['escandallos',escV],['menus',menV],['cartas',cartaV]].forEach(([col, val]) => {
     Object.entries(val || {}).forEach(([k, r]) => { if(r && r.restaurante === oldName) up[col+'/'+k+'/restaurante'] = newName; });
   });
   // Usuarios
