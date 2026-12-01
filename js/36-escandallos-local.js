@@ -27,17 +27,22 @@ function escRecetaScreenHTML(e){
   html+='</div>';
   return html;
 }
-// Abre una hoja de receta imprimible para entregar al local (sin costes ni precios)
-function escImprimirReceta(id){
+// Hoja de receta para entregar al local (sin costes ni precios).
+// Devuelve el escandallo si tiene receta; si no, avisa y devuelve null.
+function _escRecetaParaLocal(id){
   const e=_escAllData[id];
-  if(!e){ toast('Receta no encontrada','#dc2626'); return; }
-  if(!_escTieneReceta(e)){ toast('Este escandallo aún no tiene receta','#d97706'); return; }
+  if(!e){ toast('Receta no encontrada','#dc2626'); return null; }
+  if(!_escTieneReceta(e)){ toast('Este escandallo aún no tiene receta','#d97706'); return null; }
+  return e;
+}
+// Cuerpo HTML de la hoja de receta (lo usan Imprimir y la descarga en PDF)
+function escRecetaLocalHtml(e){
   const ACCENT='#1a1a2e', ACCENT2='#e94560';
   const elab=e.elaboracion||{};
   let cuerpo='';
   if((elab.texto||'').trim()) cuerpo+=`<p style="font-size:13px;line-height:1.7;color:#334155;margin-bottom:14px">${elab.texto}</p>`;
   (elab.pasos||[]).filter(p=>p&&p.trim()).forEach((p,i)=>{
-    cuerpo+=`<div style="display:flex;gap:10px;margin-bottom:10px;align-items:flex-start"><span style="min-width:24px;height:24px;border-radius:50%;background:${ACCENT};color:#fff;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">${i+1}</span><span style="font-size:13px;line-height:1.6;color:#334155;padding-top:3px">${p}</span></div>`;
+    cuerpo+=`<div class="pdf-avoid" style="display:flex;gap:10px;margin-bottom:10px;align-items:flex-start"><span style="min-width:24px;height:24px;border-radius:50%;background:${ACCENT};color:#fff;font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">${i+1}</span><span style="font-size:13px;line-height:1.6;color:#334155;padding-top:3px">${p}</span></div>`;
   });
   (e.recetaSecciones||[]).forEach(sec=>{
     const ings=(sec.ingredientes||[]).filter(i=>i.nombre&&i.nombre.trim());
@@ -47,15 +52,12 @@ function escImprimirReceta(id){
     if((sec.titulo||'').trim()) cuerpo+=`<div style="font-size:15px;font-weight:800;color:${ACCENT2};margin-bottom:10px;border-bottom:2px solid #f1f5f9;padding-bottom:5px">${sec.titulo}</div>`;
     if(ings.length) cuerpo+='<ul style="margin:0 0 12px 0;padding-left:20px">'+ings.map(i=>`<li style="font-size:13px;line-height:1.7;color:#334155">${[i.cantidad,i.unidad].filter(Boolean).join(' ')} <strong>${i.nombre}</strong>${i.nota?` <span style="color:#94a3b8">(${i.nota})</span>`:''}</li>`).join('')+'</ul>';
     pasos.forEach((p,i)=>{
-      cuerpo+=`<div style="display:flex;gap:10px;margin-bottom:9px;align-items:flex-start"><span style="min-width:22px;height:22px;border-radius:50%;background:${ACCENT};color:#fff;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">${i+1}</span><span style="font-size:13px;line-height:1.6;color:#334155;padding-top:2px">${p}</span></div>`;
+      cuerpo+=`<div class="pdf-avoid" style="display:flex;gap:10px;margin-bottom:9px;align-items:flex-start"><span style="min-width:22px;height:22px;border-radius:50%;background:${ACCENT};color:#fff;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0">${i+1}</span><span style="font-size:13px;line-height:1.6;color:#334155;padding-top:2px">${p}</span></div>`;
     });
     cuerpo+='</div>';
   });
   const rendInfo=[e.rendimiento&&`Rinde: ${e.rendimiento} ${e.rendimientoUnidad||''}`.trim(),e.tiempoElaboracion&&`Tiempo: ${e.tiempoElaboracion} min`,e.temperatura&&`Servicio: ${e.temperatura}`].filter(Boolean);
-  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receta — ${e.nombre||''} · ${ESC_BRAND.nombre}</title>
-  <style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:'Segoe UI',Arial,sans-serif;color:#0f172a;background:#fff}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>
-  </head><body>
-  <div style="background:${ACCENT};padding:24px 30px">
+  return `<div style="background:${ACCENT};padding:24px 30px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:20px"><div style="min-width:0">
     <div style="font-size:11px;font-weight:700;letter-spacing:2px;color:${ACCENT2};text-transform:uppercase;margin-bottom:6px">${ESC_BRAND.nombre} · Receta de cocina</div>
     <div style="font-size:27px;font-weight:900;color:#fff">${e.nombre||'Sin nombre'}</div>
@@ -64,10 +66,29 @@ function escImprimirReceta(id){
   </div>
   ${rendInfo.length?`<div style="display:flex;gap:18px;padding:12px 30px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#475569;font-weight:600">${rendInfo.map(t=>`<span>${t}</span>`).join('')}</div>`:''}
   <div style="padding:22px 30px">${cuerpo||'<p style="color:#94a3b8">Sin pasos de elaboración.</p>'}</div>
-  ${escBrandFooterHtml('Receta')}
+  ${escBrandFooterHtml('Receta')}`;
+}
+// Abre la hoja de receta en la vista de impresión
+function escImprimirReceta(id){
+  const e=_escRecetaParaLocal(id); if(!e) return;
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receta — ${e.nombre||''} · ${ESC_BRAND.nombre}</title>
+  <style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:'Segoe UI',Arial,sans-serif;color:#0f172a;background:#fff}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>
+  </head><body>${escRecetaLocalHtml(e)}
   <script>window.onload=()=>{window.print()}<\/script></body></html>`;
   const w=window.open('','_blank'); if(w){ w.document.write(html); w.document.close(); }
   else toast('Permite las ventanas emergentes para imprimir','#d97706');
+}
+// Descarga la hoja de receta como PDF
+async function escDescargarRecetaPDF(id){
+  const e=_escRecetaParaLocal(id); if(!e) return;
+  toast('Generando PDF…','#2563eb');
+  try{
+    await escPdfDownload(escRecetaLocalHtml(e),escPdfFileName('Receta - '+(e.nombre||'')));
+    toast('PDF descargado','#16a34a');
+  }catch(err){
+    console.error('PDF receta',e.nombre,err);
+    toast('Error generando el PDF: '+err.message,'#dc2626',5000);
+  }
 }
 function vLocalEscandallos(){
   const rest=S.session.restaurant||'';
@@ -138,7 +159,8 @@ function vLocalEscandallos(){
           <button class="btn btn-ghost btn-sm" style="font-size:11px;flex:1" onclick="S._escLocalExpanded['${id}']=!S._escLocalExpanded['${id}'];render()">
             ${expanded?'▲ Ocultar':(ings.length&&hasReceta?'▼ Ver ingredientes y receta':ings.length?'▼ Ver ingredientes ('+ings.length+')':'▼ Ver receta')}
           </button>
-          ${hasReceta?`<button class="btn btn-ghost btn-sm" style="font-size:11px;flex:1" onclick="escImprimirReceta('${id}')"> Imprimir receta</button>`:''}
+          ${hasReceta?`<button class="btn btn-ghost btn-sm" style="font-size:11px;flex:1" onclick="escImprimirReceta('${id}')">Imprimir receta</button>
+          <button class="btn btn-ghost btn-sm" style="font-size:11px;flex:1" onclick="escDescargarRecetaPDF('${id}')" title="Descargar la receta en PDF">⬇ PDF</button>`:''}
         </div>`:''}
         ${detailHtml}
       </div>`;

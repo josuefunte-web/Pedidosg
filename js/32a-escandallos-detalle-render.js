@@ -186,7 +186,7 @@ function escBrandLogoHtml(h){
   return _escBrandLogo?`<img src="${_escBrandLogo}" alt="${ESC_BRAND.nombre}" style="height:${h}px;width:auto;display:block"/>`:'';
 }
 function escBrandFooterHtml(tipo){
-  return `<div style="border-top:1px solid #e2e8f0;padding:10px 28px;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#94a3b8">
+  return `<div class="pdf-avoid" style="border-top:1px solid #e2e8f0;padding:10px 28px;display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#94a3b8">
     <span style="display:flex;align-items:center;gap:8px">${escBrandLogoHtml(16)}<strong style="letter-spacing:1px;color:#64748b">${ESC_BRAND.nombre}</strong> · ${tipo}</span>
     <span>${new Date().toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'})}</span>
   </div>`;
