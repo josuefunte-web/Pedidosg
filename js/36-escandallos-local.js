@@ -52,19 +52,19 @@ function escImprimirReceta(id){
     cuerpo+='</div>';
   });
   const rendInfo=[e.rendimiento&&`Rinde: ${e.rendimiento} ${e.rendimientoUnidad||''}`.trim(),e.tiempoElaboracion&&`Tiempo: ${e.tiempoElaboracion} min`,e.temperatura&&`Servicio: ${e.temperatura}`].filter(Boolean);
-  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receta — ${e.nombre||''}</title>
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receta — ${e.nombre||''} · ${ESC_BRAND.nombre}</title>
   <style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:'Segoe UI',Arial,sans-serif;color:#0f172a;background:#fff}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>
   </head><body>
   <div style="background:${ACCENT};padding:24px 30px">
-    <div style="font-size:11px;font-weight:700;letter-spacing:2px;color:${ACCENT2};text-transform:uppercase;margin-bottom:6px">Receta de cocina</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:20px"><div style="min-width:0">
+    <div style="font-size:11px;font-weight:700;letter-spacing:2px;color:${ACCENT2};text-transform:uppercase;margin-bottom:6px">${ESC_BRAND.nombre} · Receta de cocina</div>
     <div style="font-size:27px;font-weight:900;color:#fff">${e.nombre||'Sin nombre'}</div>
     ${e.categoria?`<div style="font-size:12px;color:#cbd5e1;margin-top:4px">${e.categoria}</div>`:''}
+    </div>${_escBrandLogo?`<div style="flex-shrink:0;background:#fff;border-radius:8px;padding:8px 10px">${escBrandLogoHtml(48)}</div>`:''}</div>
   </div>
   ${rendInfo.length?`<div style="display:flex;gap:18px;padding:12px 30px;border-bottom:1px solid #e2e8f0;font-size:12px;color:#475569;font-weight:600">${rendInfo.map(t=>`<span>${t}</span>`).join('')}</div>`:''}
   <div style="padding:22px 30px">${cuerpo||'<p style="color:#94a3b8">Sin pasos de elaboración.</p>'}</div>
-  <div style="border-top:1px solid #e2e8f0;padding:10px 30px;display:flex;justify-content:space-between;font-size:10px;color:#94a3b8">
-    <span>O'CARRO GROUP · Receta</span><span>${new Date().toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'})}</span>
-  </div>
+  ${escBrandFooterHtml('Receta')}
   <script>window.onload=()=>{window.print()}<\/script></body></html>`;
   const w=window.open('','_blank'); if(w){ w.document.write(html); w.document.close(); }
   else toast('Permite las ventanas emergentes para imprimir','#d97706');
