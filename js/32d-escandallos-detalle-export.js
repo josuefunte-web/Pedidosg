@@ -22,6 +22,11 @@ function _escBuildFromForm(){
 }
 
 function escExportPDF(){
+  toast('Generando PDF…','#2563eb');
+  escDownloadOnePDF(_escBuildFromForm());
+}
+
+function escPrintForm(){
   const e=_escBuildFromForm();
   const w=window.open('','_blank');
   if(!w){ toast('Permite las ventanas emergentes para el PDF','#dc2626'); return; }
@@ -110,17 +115,23 @@ function escProcesarImport(input){
   reader.readAsText(file);
 }
 
-function escExportTodos(){
-  if(typeof XLSX==='undefined'){toast('Librería Excel no disponible','#dc2626');return;}
+// Escandallos de la lista actual (respeta el filtro de local), ordenados por nombre
+function _escListaExport(){
   const localFiltro=document.getElementById('esc-local-filter')?.value||'';
   let todos=Object.values(_escAllData||{});
-  if(!todos.length){toast('No hay escandallos guardados','#dc2626');return;}
+  if(!todos.length){toast('No hay escandallos guardados','#dc2626');return null;}
   if(localFiltro) todos=todos.filter(e=>(e.restaurante||'global')===localFiltro);
-  if(!todos.length){toast('No hay escandallos para este local','#f59e0b');return;}
-
-  // Ordenar por nombre
+  if(!todos.length){toast('No hay escandallos para este local','#f59e0b');return null;}
   todos.sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'','es'));
+  return {todos,localFiltro};
+}
 
+let _escExportando=false;
+async function escExportTodos(){
+  if(_escExportando){ toast('Ya hay una exportación en curso','#d97706'); return; }
+  if(typeof XLSX==='undefined'){toast('Librería Excel no disponible','#dc2626');return;}
+  const sel=_escListaExport(); if(!sel) return;
+  const {todos,localFiltro}=sel;
   // Calcular coste con merma para cada escandallo
   function calcCoste(esc){
     return (esc.ingredientes||[]).reduce((s,ing)=>{
@@ -170,14 +181,32 @@ function escExportTodos(){
   const fecha=new Date().toISOString().split('T')[0];
   const sufijo=localFiltro?'_'+localFiltro.replace(/[^a-zA-Z0-9]/g,'_'):'_todos';
   XLSX.writeFile(wb,`Escandallos${sufijo}_${fecha}.xlsx`);
-  // PDF con todas las fichas (cada una en su página)
+  // Un PDF por escandallo, descargados uno tras otro
+  if(!confirm(`Excel descargado.\n\n¿Descargar también ${todos.length} PDF (uno por escandallo)?\nEl navegador puede pedirte permiso para descargar varios archivos.`)) return;
+  _escExportando=true;
+  let ok=0, err=0;
+  try{
+    for(let i=0;i<todos.length;i++){
+      toast(`Generando PDF ${i+1} de ${todos.length}…`,'#2563eb',2500);
+      if(await escDownloadOnePDF(todos[i],true)) ok++; else err++;
+      await new Promise(r=>setTimeout(r,350)); // pausa para que el navegador no bloquee descargas seguidas
+    }
+  } finally { _escExportando=false; }
+  if(err) toast(`${ok} PDF descargados · ${err} con error`,'#d97706',5000);
+  else toast(`${ok} PDF descargados`,'#16a34a',4000);
+}
+
+// Abre todas las fichas (una por página) en la vista de impresión
+function escImprimirTodos(){
+  const sel=_escListaExport(); if(!sel) return;
+  const {todos}=sel;
+  const fecha=new Date().toISOString().split('T')[0];
   const inner=todos.map((e,i)=>escPdfSection(e, i<todos.length-1)).join('');
   const w=window.open('','_blank');
-  if(!w){ toast(`Excel exportado. Permite ventanas emergentes para el PDF.`,'#d97706',5000); return; }
+  if(!w){ toast('Permite las ventanas emergentes para imprimir','#d97706',5000); return; }
   w.document.write(escPdfDoc('Escandallos '+fecha, inner));
   w.document.close();
   setTimeout(()=>{ w.focus(); w.print(); }, 600);
-  toast(`${todos.length} escandallos exportados (Excel + PDF)`,'#16a34a',4000);
 }
 
 function escDelete(){
