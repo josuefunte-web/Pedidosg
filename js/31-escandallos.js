@@ -10,7 +10,8 @@ function vEscandallos(){
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
     <div style="font-size:18px;font-weight:800;color:var(--pri)">${escTab==='menus'?'🍽 Menús':escTab==='cartas'?'📋 Cartas':'Escandallos'}</div>
     <div style="display:flex;gap:8px">
-      ${escTab==='escandallos'?`<button class="btn btn-ghost btn-sm" onclick="escExportTodos()">Exportar</button>
+      ${escTab==='escandallos'?`<button class="btn btn-ghost btn-sm" onclick="escExportTodos()" title="Descarga el Excel resumen y un PDF por cada escandallo">Exportar</button>
+      <button class="btn btn-ghost btn-sm" onclick="escImprimirTodos()" title="Abrir todas las fichas para imprimir">Imprimir</button>
       <button class="btn btn-ghost btn-sm" onclick="escImportarJSON()" title="Importar escandallos desde archivo JSON">⬆ Importar</button>
       <input type="file" id="esc-import-input" accept=".json" style="display:none" onchange="escProcesarImport(this)">
       <button class="btn btn-ghost btn-sm" onclick="escMigrarRecetas()" title="Fusionar recetas existentes en escandallos">🔀 Migrar recetas</button>
@@ -212,7 +213,8 @@ function vEscandallos(){
       <div class="esc-modal-ft">
         <button class="btn btn-no btn-sm" id="esc-btn-del" style="display:none" onclick="escDelete()">Eliminar</button>
         <div class="esc-modal-ft-r">
-          <button class="btn btn-ghost btn-sm" id="esc-btn-pdf" onclick="escExportPDF()" title="Exportar a PDF">PDF</button>
+          <button class="btn btn-ghost btn-sm" id="esc-btn-print" onclick="escPrintForm()" title="Abrir para imprimir">Imprimir</button>
+          <button class="btn btn-ghost btn-sm" id="esc-btn-pdf" onclick="escExportPDF()" title="Descargar PDF">⬇ PDF</button>
           <button class="btn btn-ghost btn-sm" id="esc-btn-xlsx" onclick="escExportExcel()" title="Exportar a Excel">Excel</button>
           <button class="btn btn-ghost btn-sm" onclick="escCloseModal()">Cancelar</button>
           <button class="btn btn-pri btn-sm" onclick="escSave()">Guardar</button>

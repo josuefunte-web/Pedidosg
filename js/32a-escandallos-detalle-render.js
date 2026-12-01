@@ -87,7 +87,8 @@ function escDetailHtml(id){
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:2px">
       <button class="btn btn-ghost btn-sm" onclick="escBackToList()">← Volver</button>
       <div style="flex:1"></div>
-      <button class="btn btn-ghost btn-sm" onclick="escDetailPDF('${id}')">PDF</button>
+      <button class="btn btn-ghost btn-sm" onclick="escDetailPrint('${id}')" title="Abrir para imprimir">Imprimir</button>
+      <button class="btn btn-ghost btn-sm" onclick="escDetailPDF('${id}')" title="Descargar PDF">⬇ PDF</button>
       <button class="btn btn-pri btn-sm" onclick="escOpenModal('${id}')">Editar</button>
     </div>
     <div class="escd-head">
@@ -128,7 +129,7 @@ function escRecetaHtml(e,id){
   const secciones=(e.recetaSecciones||[]).filter(s=>(s.titulo&&s.titulo.trim())||(s.ingredientes||[]).some(i=>i.nombre&&i.nombre.trim())||(s.pasos||[]).some(p=>p&&p.trim()));
   const pasosGen=(elab.pasos||[]).filter(p=>p&&p.trim());
   const tieneAlgo=(elab.texto&&elab.texto.trim())||pasosGen.length||secciones.length;
-  const paso=(p,i)=>`<div style="display:flex;gap:10px;margin-bottom:8px;align-items:flex-start"><span style="min-width:22px;height:22px;border-radius:50%;background:var(--pri);color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0">${i+1}</span><span style="font-size:13px;line-height:1.6;color:var(--txt);padding-top:2px">${p}</span></div>`;
+  const paso=(p,i)=>`<div class="pdf-avoid" style="display:flex;gap:10px;margin-bottom:8px;align-items:flex-start"><span style="min-width:22px;height:22px;border-radius:50%;background:var(--pri);color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0">${i+1}</span><span style="font-size:13px;line-height:1.6;color:var(--txt);padding-top:2px">${p}</span></div>`;
   let body='';
   if(!tieneAlgo){
     body=`<div style="color:var(--mut);font-size:13px">Sin elaboración. Pulsa <strong>Editar</strong> y rellena la sección "Receta" para añadir la elaboración.</div>`;
@@ -256,7 +257,53 @@ function escPdfDoc(title,inner){
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title} · ${ESC_BRAND.nombre}</title>
   <style>*{box-sizing:border-box;margin:0;padding:0}body{font-family:'Segoe UI',Arial,sans-serif;color:#0f172a;background:#fff}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>${inner}</body></html>`;
 }
+/* ── Descarga directa de PDF (sin diálogo de impresión) ──
+   Usa html2pdf.js (html2canvas + jsPDF), cargado solo la primera vez que hace falta. */
+const ESC_HTML2PDF_URL='https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.3/dist/html2pdf.bundle.min.js';
+let _escH2pPromise=null;
+function escLoadHtml2Pdf(){
+  if(window.html2pdf) return Promise.resolve(window.html2pdf);
+  if(!_escH2pPromise) _escH2pPromise=new Promise((res,rej)=>{
+    const s=document.createElement('script'); s.src=ESC_HTML2PDF_URL;
+    s.onload=()=>window.html2pdf?res(window.html2pdf):rej(new Error('Generador de PDF no disponible'));
+    s.onerror=()=>{ _escH2pPromise=null; s.remove(); rej(new Error('No se pudo cargar el generador de PDF')); };
+    document.head.appendChild(s);
+  });
+  return _escH2pPromise;
+}
+function escPdfFileName(nombre){
+  return (String(nombre||'Escandallo').replace(/[\\/:*?"<>|]+/g,'_').replace(/\s+/g,' ').trim()||'Escandallo')+'.pdf';
+}
+async function escPdfDownload(inner,filename){
+  const h2p=await escLoadHtml2Pdf();
+  const html=`<div class="escpdf" style="width:794px;background:#fff;color:#0f172a;font-family:'Segoe UI',Arial,sans-serif">
+    <style>.escpdf *{box-sizing:border-box;margin:0;padding:0}</style>${inner}</div>`;
+  await h2p().set({
+    margin:0, filename,
+    image:{type:'jpeg',quality:0.95},
+    html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0},
+    jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
+    pagebreak:{mode:['css'],avoid:['tr','li','.pdf-avoid']}
+  }).from(html,'string').save();
+}
+// Descarga un escandallo como PDF; devuelve true si ha ido bien
+async function escDownloadOnePDF(e,silent){
+  try{
+    await escPdfDownload(escPdfSection(e,false),escPdfFileName(e.nombre));
+    if(!silent) toast('PDF descargado','#16a34a');
+    return true;
+  }catch(err){
+    console.error('PDF',e&&e.nombre,err);
+    if(!silent) toast('Error generando el PDF: '+err.message,'#dc2626',5000);
+    return false;
+  }
+}
 function escDetailPDF(id){
+  const e=_escAllData[id]; if(!e){ toast('No encontrado','#dc2626'); return; }
+  toast('Generando PDF…','#2563eb');
+  escDownloadOnePDF(e);
+}
+function escDetailPrint(id){
   const e=_escAllData[id]; if(!e){ toast('No encontrado','#dc2626'); return; }
   const w=window.open('','_blank');
   if(!w){ toast('Permite las ventanas emergentes para el PDF','#dc2626'); return; }
@@ -269,7 +316,7 @@ function escRecetaPDF(e){
   const secciones=(e.recetaSecciones||[]).filter(s=>(s.titulo&&s.titulo.trim())||(s.ingredientes||[]).some(i=>i.nombre&&i.nombre.trim())||(s.pasos||[]).some(p=>p&&p.trim()));
   const pasosGen=(elab.pasos||[]).filter(p=>p&&p.trim());
   if(!(elab.texto&&elab.texto.trim())&&!pasosGen.length&&!secciones.length) return '';
-  const paso=(p,i)=>`<div style="display:flex;gap:10px;margin-bottom:7px;align-items:flex-start"><span style="min-width:20px;height:20px;border-radius:50%;background:#1a1a2e;color:#fff;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${i+1}</span><span style="font-size:12px;line-height:1.6;color:#334155;padding-top:1px">${p}</span></div>`;
+  const paso=(p,i)=>`<div class="pdf-avoid" style="display:flex;gap:10px;margin-bottom:7px;align-items:flex-start"><span style="min-width:20px;height:20px;border-radius:50%;background:#1a1a2e;color:#fff;font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${i+1}</span><span style="font-size:12px;line-height:1.6;color:#334155;padding-top:1px">${p}</span></div>`;
   let body='';
   if(elab.texto&&elab.texto.trim()) body+=`<p style="font-size:12px;line-height:1.7;color:#334155;margin-bottom:12px;white-space:pre-wrap">${elab.texto}</p>`;
   if(pasosGen.length) body+=`<div style="margin-bottom:12px">${pasosGen.map(paso).join('')}</div>`;
@@ -277,7 +324,7 @@ function escRecetaPDF(e){
     const ings=(sec.ingredientes||[]).filter(i=>i.nombre&&i.nombre.trim());
     const pasos=(sec.pasos||[]).filter(p=>p&&p.trim());
     const ingsHtml=ings.length?`<ul style="margin:0 0 10px 18px;padding:0">${ings.map(i=>`<li style="font-size:12px;line-height:1.6;color:#334155">${[i.cantidad,i.unidad,i.nombre].filter(Boolean).join(' ')}${i.nota?` (${i.nota})`:''}</li>`).join('')}</ul>`:'';
-    return `<div style="margin-bottom:14px;page-break-inside:avoid">${sec.titulo&&sec.titulo.trim()?`<div style="font-size:13px;font-weight:800;color:#e94560;margin-bottom:8px">${sec.titulo}</div>`:''}${ingsHtml}${pasos.map(paso).join('')}</div>`;
+    return `<div class="pdf-avoid" style="margin-bottom:14px;page-break-inside:avoid">${sec.titulo&&sec.titulo.trim()?`<div style="font-size:13px;font-weight:800;color:#e94560;margin-bottom:8px">${sec.titulo}</div>`:''}${ingsHtml}${pasos.map(paso).join('')}</div>`;
   }).join('');
   return `<div style="padding:4px 28px 24px"><div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:#94a3b8;margin-bottom:12px">Receta / Elaboración</div>${body}</div>`;
 }
