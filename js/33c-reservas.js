@@ -106,6 +106,8 @@ function resTabHTML(){
     <select id="res-local-filter" onchange="resRender()"><option value="">Todos los locales</option>${cfg.users.map(u=>`<option value="${escAttr(u.restaurant)}">${escHtml(u.restaurant)}</option>`).join('')}</select>
     <input type="text" id="res-search" placeholder="Buscar cliente o teléfono..." oninput="resRender()"/>
     <label class="res-chk"><input type="checkbox" id="res-ver-canc" onchange="resRender()"/> Ver canceladas</label>
+    <button class="btn btn-ghost btn-sm" onclick="document.getElementById('res-import-input').click()" title="Importar reservas desde un archivo JSON">⬆ Importar</button>
+    <input type="file" id="res-import-input" accept=".json,application/json" style="display:none" onchange="resImportFile(this)">
     <div class="men-segs">
       <button type="button" class="men-seg ${_resView==='semana'?'act':''}" onclick="resSetView('semana')">📅 Semana</button>
       <button type="button" class="men-seg ${_resView==='lista'?'act':''}" onclick="resSetView('lista')">☰ Próximas</button>
@@ -142,7 +144,7 @@ function resCardHTML(id,r,compact){
     <div class="res-card-hd"><strong>${escHtml(r.hora||'--:--')}</strong> <span class="res-pax">👥 ${parseInt(r.personas)||0}</span>
       <span class="res-st" style="background:${st.bg};color:${st.c}">${st.l}</span></div>
     <div class="res-cli">${escHtml(r.cliente||'Sin nombre')}</div>
-    <div class="res-meta">${escHtml(r.menuNombre||'Sin menú')}${r.restaurante?' · '+escHtml(r.restaurante):''}</div>
+    <div class="res-meta">${escHtml(r.menuNombre||'A la carta')}${r.restaurante?' · '+escHtml(r.restaurante):''}</div>
     ${compact?'':sel}
   </div>`;
 }
@@ -241,7 +243,7 @@ function resMenuOptions(){
     .sort((a,b)=>(a[1].nombre||'').localeCompare(b[1].nombre||'','es'));
   const cur=_resDraft?.menuId||'';
   const missing=cur&&!opts.some(([id])=>id===cur);
-  return `<option value="">— Elegir menú —</option>`
+  return `<option value="">— Sin menú (a la carta) —</option>`
     +(missing?`<option value="${escAttr(cur)}">${escHtml(_resDraft.menuNombre||'Menú')}${_menAllData[cur]?'':' (eliminado)'}</option>`:'')
     +opts.map(([id,m])=>`<option value="${escAttr(id)}">${escHtml(m.nombre||'Sin nombre')}${parseFloat(m.pvp)>0?' · '+escFmt(m.pvp):''}</option>`).join('');
 }
@@ -324,7 +326,7 @@ function resRenderBloqueInfo(bi){
 function resRenderBloques(){
   const cont=document.getElementById('res-bloques'); if(!cont||!_resDraft) return;
   if(!_resDraft.menuId){
-    cont.innerHTML='<p class="pk-mut" style="font-size:13px">Elige un menú para seleccionar sus platos.</p>';
+    cont.innerHTML='<p class="pk-mut" style="font-size:13px">Sin menú asignado (a la carta). Elige un menú si quieres seleccionar sus platos.</p>';
     resRenderResumen(); return;
   }
   const menuExiste=!!_menAllData[_resDraft.menuId];
@@ -400,7 +402,6 @@ function resSave(){
   if(!data.fecha){toast('Indica la fecha','#dc2626');return;}
   if(!data.cliente){toast('Escribe el nombre del cliente','#dc2626');return;}
   if(!data.restaurante){toast('Elige el local','#dc2626');return;}
-  if(!data.menuId){toast('Elige un menú','#dc2626');return;}
   const ref=_resEditId?fbDb.ref('reservas/'+_resEditId):fbDb.ref('reservas').push();
   data.createdAt=_resEditId?(_resAllData[_resEditId]?.createdAt||Date.now()):Date.now();
   ref.set(data).then(()=>{
@@ -461,6 +462,148 @@ function resHojaCocina(fecha){
     <h2>Total de raciones por plato</h2>
     <table><tr><th>Plato</th><th class="r">Grupos</th><th class="r">Raciones</th></tr>${totRows}</table>
     ${rs.map(_resDetalleHTML).join('')}`);
+}
+
+/* ── Importar reservas (archivo JSON) ──────────────────────────────
+   Formato: {"reservas":[{fecha:'YYYY-MM-DD',hora,cliente,telefono,personas,
+              menu:'nombre del menú' (opcional),precio,notas,estado,restaurante}]}
+   Se puede subir también un array directamente. Antes de guardar se muestra
+   una vista previa donde se elige el local, el estado y el menú de cada fila.
+   Las reservas se AÑADEN: no se borra ni se modifica ninguna existente. */
+let _resImp=null;
+function resImportFile(input){
+  const f=input.files&&input.files[0]; input.value='';
+  if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    let j;
+    try{ j=JSON.parse(rd.result); }catch(e){ toast('El archivo no es un JSON válido','#dc2626'); return; }
+    const arr=Array.isArray(j)?j:(j&&Array.isArray(j.reservas)?j.reservas:null);
+    if(!arr||!arr.length){ toast('No hay reservas en el archivo','#dc2626'); return; }
+    resImportOpen(arr);
+  };
+  rd.readAsText(f);
+}
+// Busca el menú que corresponde al texto del archivo: por nombre, y si no,
+// por precio (único menú con ese PVP en el local).
+function resImportMatchMenu(hint,precio,local){
+  const cands=Object.entries(_menAllData).filter(([,m])=>m&&(!local||(m.restaurante||'global')==='global'||m.restaurante===local));
+  const h=escNorm(hint||'');
+  if(h&&!/^carta$|a la carta/.test(h)){
+    const exact=cands.find(([,m])=>escNorm(m.nombre||'')===h); if(exact) return exact[0];
+    const inc=cands.filter(([,m])=>{ const n=escNorm(m.nombre||''); return n&&(n.includes(h)||h.includes(n)); });
+    if(inc.length===1) return inc[0][0];
+  }
+  const pr=parseFloat(precio);
+  if(pr>0&&h){
+    const byP=cands.filter(([,m])=>Math.abs((parseFloat(m.pvp)||0)-pr)<0.01);
+    if(byP.length===1) return byP[0][0];
+  }
+  return '';
+}
+function resImportOpen(arr){
+  const localDef=document.getElementById('res-local-filter')?.value||(cfg.users.length===1?cfg.users[0].restaurant:'');
+  const ex=new Set(Object.values(_resAllData).map(r=>r&&(r.fecha+'|'+(r.hora||'')+'|'+escNorm(r.cliente||''))));
+  _resImp={local:localDef,estado:'confirmada',rows:arr.map(r=>{
+    const row={
+      fecha:String(r.fecha||'').slice(0,10),hora:String(r.hora||'').slice(0,5),cliente:String(r.cliente||'').trim(),
+      telefono:String(r.telefono||'').trim(),personas:Math.max(1,parseInt(r.personas)||1),
+      menuHint:String(r.menu||r.menuNombre||'').trim(),precio:parseFloat(r.precio)||0,
+      notas:String(r.notas||'').trim(),estado:RES_ESTADOS[r.estado]?r.estado:'',restaurante:String(r.restaurante||'').trim()
+    };
+    row.valida=/^\d{4}-\d{2}-\d{2}$/.test(row.fecha)&&!!row.cliente;
+    row.existe=ex.has(row.fecha+'|'+row.hora+'|'+escNorm(row.cliente));
+    row.on=row.valida&&!row.existe;
+    row.menuId=null; // null = automático según el local
+    return row;
+  })};
+  resImportRender();
+  document.getElementById('res-imp-ov').style.display='flex';
+}
+function resImportClose(){ document.getElementById('res-imp-ov').style.display='none'; _resImp=null; }
+function resImportSet(k,v){ if(!_resImp) return; _resImp[k]=v; resImportRender(); }
+function resImportRow(i,k,v){
+  const r=_resImp?.rows?.[i]; if(!r) return;
+  r[k]=v;
+  if(k!=='on') resImportRender(); else resImportCount();
+}
+function resImportMenuOf(r){
+  const local=r.restaurante||_resImp.local;
+  return r.menuId!==null?r.menuId:resImportMatchMenu(r.menuHint,r.precio,local);
+}
+function resImportCount(){
+  const b=document.getElementById('res-imp-go'); if(!b||!_resImp) return;
+  const n=_resImp.rows.filter(r=>r.on).length;
+  b.textContent=`Importar ${n} ${n===1?'reserva':'reservas'}`; b.disabled=!n;
+}
+function resImportRender(){
+  const el=document.getElementById('res-imp-body'); if(!el||!_resImp) return;
+  const st=_resImp;
+  const nEx=st.rows.filter(r=>r.existe).length, nInv=st.rows.filter(r=>!r.valida).length;
+  const menus=Object.entries(_menAllData).sort((a,b)=>(a[1].nombre||'').localeCompare(b[1].nombre||'','es'));
+  const rows=st.rows.map((r,i)=>{
+    const mid=resImportMenuOf(r);
+    const opts=`<option value="">A la carta / sin menú</option>`+menus.map(([id,m])=>`<option value="${escAttr(id)}" ${id===mid?'selected':''}>${escHtml(m.nombre||'')}${parseFloat(m.pvp)>0?' · '+escFmt(m.pvp):''}</option>`).join('');
+    const aviso=!r.valida?'<span class="res-imp-bad">Falta fecha o cliente</span>':r.existe?'<span class="res-imp-bad">Ya existe</span>':'';
+    const hintTxt=r.menuHint&&!mid?`<div class="res-imp-hint">En el archivo: «${escHtml(r.menuHint)}»</div>`:'';
+    return `<tr class="${r.on?'':'off'}">
+      <td><input type="checkbox" ${r.on?'checked':''} ${r.valida?'':'disabled'} onchange="resImportRow(${i},'on',this.checked)"/></td>
+      <td style="white-space:nowrap">${escHtml(r.fecha)}<br><span class="pk-mut">${escHtml(r.hora||'—')}</span></td>
+      <td><strong>${escHtml(r.cliente)}</strong>${r.telefono?`<br><span class="pk-mut">${escHtml(r.telefono)}</span>`:''}${aviso?'<br>'+aviso:''}</td>
+      <td style="text-align:center">${r.personas}</td>
+      <td><select class="res-imp-sel" onchange="resImportRow(${i},'menuId',this.value)">${opts}</select>${hintTxt}</td>
+      <td class="res-imp-notas">${escHtml(r.notas)}</td>
+    </tr>`;
+  }).join('');
+  el.innerHTML=`
+    <div class="men-top-grid" style="grid-template-columns:1fr 1fr">
+      <div class="fg"><label>Local de las reservas</label><select onchange="resImportSet('local',this.value)"><option value="">— Elegir —</option>${cfg.users.map(u=>`<option value="${escAttr(u.restaurant)}" ${u.restaurant===st.local?'selected':''}>${escHtml(u.restaurant)}</option>`).join('')}</select></div>
+      <div class="fg"><label>Estado</label><select onchange="resImportSet('estado',this.value)">${Object.entries(RES_ESTADOS).map(([k,v])=>`<option value="${k}" ${k===st.estado?'selected':''}>${v.l}</option>`).join('')}</select></div>
+    </div>
+    <div class="pk-mut" style="font-size:12px;margin:4px 0 8px">${st.rows.length} reservas en el archivo${nEx?` · ${nEx} ya existen (desmarcadas)`:''}${nInv?` · ${nInv} sin fecha o cliente`:''}. Se añaden sin borrar nada. Los platos concretos de cada menú se eligen después, abriendo cada reserva.</div>
+    <div style="overflow-x:auto"><table class="res-imp-tbl">
+      <tr><th></th><th>Fecha</th><th>Cliente</th><th>Pax</th><th>Menú</th><th>Notas</th></tr>${rows}
+    </table></div>`;
+  resImportCount();
+}
+function resImportSave(){
+  if(!fbDb){toast('Sin conexión Firebase','#dc2626');return;}
+  const st=_resImp; if(!st) return;
+  const sel=st.rows.filter(r=>r.on&&r.valida);
+  if(!sel.length) return;
+  if(sel.some(r=>!(r.restaurante||st.local))){ toast('Elige el local de las reservas','#dc2626'); return; }
+  const up={}, now=Date.now();
+  sel.forEach((r,i)=>{
+    const menuId=resImportMenuOf(r);
+    const m=menuId&&_menAllData[menuId];
+    const key=fbDb.ref('reservas').push().key;
+    up['reservas/'+key]={
+      fecha:r.fecha,hora:r.hora,cliente:r.cliente,telefono:r.telefono,personas:r.personas,
+      restaurante:r.restaurante||st.local,estado:r.estado||st.estado,notas:r.notas,
+      menuId:m?menuId:'',menuNombre:m?(m.nombre||''):'',
+      precio:r.precio||(m?parseFloat(m.pvp)||0:0),
+      seleccion:m?resBuildSeleccion(menuId,[]):[],
+      createdAt:now+i,updatedAt:now+i,importado:true
+    };
+  });
+  fbDb.ref().update(up).then(()=>{
+    const f=sel.map(r=>r.fecha).sort()[0];
+    _resWeekStart=resMonday(resParse(f));
+    resImportClose(); resRender();
+    toast(`${sel.length} reservas importadas`,'#16a34a');
+  }).catch(e=>toast('Error: '+e.message,'#dc2626'));
+}
+function resImportModalHTML(){
+  return `<div class="overlay" id="res-imp-ov" style="display:none" onclick="if(event.target===this)resImportClose()">
+    <div class="esc-modal-box" style="max-width:1000px">
+      <div class="esc-modal-hd"><h3>⬆ Importar reservas</h3><button class="btn btn-ghost btn-sm" onclick="resImportClose()">✕</button></div>
+      <div id="res-imp-body" style="padding:0 24px 16px;overflow-y:auto"></div>
+      <div class="esc-modal-ft"><div></div><div class="esc-modal-ft-r">
+        <button class="btn btn-ghost btn-sm" onclick="resImportClose()">Cancelar</button>
+        <button class="btn btn-pri btn-sm" id="res-imp-go" onclick="resImportSave()">Importar</button>
+      </div></div>
+    </div>
+  </div>`;
 }
 
 /* ── Listener ──────────────────────────────────────────────────────── */

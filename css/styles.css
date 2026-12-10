@@ -890,3 +890,11 @@ label.res-chk{display:flex;align-items:center;gap:5px;text-transform:none;letter
 .res-toolbar input[type=text]{width:auto!important;flex:1;min-width:180px}
 .res-toolbar input[type=checkbox]{flex:none;min-width:0;width:auto;padding:0}
 #res-modal-ov input[type=time]{width:100%;min-height:40px;border:1px solid var(--nv-line,var(--brd));border-radius:8px;background:var(--nv-panel,#fff);color:var(--txt);padding:9px 12px;font-size:13px;box-sizing:border-box}
+.res-imp-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.res-imp-tbl th{text-align:left;font-size:10px;text-transform:uppercase;color:var(--mut);padding:6px;border-bottom:1.5px solid var(--brd)}
+.res-imp-tbl td{padding:6px;border-bottom:1px solid var(--brd);vertical-align:top}
+.res-imp-tbl tr.off td{opacity:.5}
+.res-imp-tbl select.res-imp-sel{min-width:170px;font-size:12px!important;min-height:32px!important;padding:4px 8px!important}
+.res-imp-notas{color:var(--mut);max-width:240px}
+.res-imp-bad{font-size:10px;font-weight:700;color:#b91c1c;background:#fee2e2;border-radius:8px;padding:1px 6px}
+.res-imp-hint{font-size:10px;color:#b45309;margin-top:2px}

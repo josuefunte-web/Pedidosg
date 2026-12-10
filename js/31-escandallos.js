@@ -66,6 +66,7 @@ function vEscandallos(){
 
   <!-- MODAL RESERVA -->
   ${resModalHTML()}
+  ${resImportModalHTML()}
 
   <!-- MODAL CARTA -->
   ${cartaModalHTML()}
