@@ -8,7 +8,7 @@ function vEscandallos(){
   const escTab=S._escSubTab||'escandallos';
   return `
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-    <div style="font-size:18px;font-weight:800;color:var(--pri)">${escTab==='menus'?'🍽 Menús':escTab==='cartas'?'📋 Cartas':'Escandallos'}</div>
+    <div style="font-size:18px;font-weight:800;color:var(--pri)">${escTab==='menus'?'🍽 Menús':escTab==='cartas'?'📋 Cartas':escTab==='reservas'?'📅 Reservas':'Escandallos'}</div>
     <div style="display:flex;gap:8px">
       ${escTab==='escandallos'?`<button class="btn btn-ghost btn-sm" onclick="escExportTodos()" title="Descarga el Excel resumen y un PDF por cada escandallo">Exportar</button>
       <button class="btn btn-ghost btn-sm" onclick="escImprimirTodos()" title="Abrir todas las fichas para imprimir">Imprimir</button>
@@ -17,6 +17,7 @@ function vEscandallos(){
       <button class="btn btn-ghost btn-sm" onclick="escMigrarRecetas()" title="Fusionar recetas existentes en escandallos">🔀 Migrar recetas</button>
       <button class="btn btn-pri btn-sm" onclick="escOpenModal()">+ Nuevo</button>`
       :escTab==='cartas'?`<button class="btn btn-pri btn-sm" onclick="cartaOpenModal()">+ Nueva carta</button>`
+      :escTab==='reservas'?`<button class="btn btn-pri btn-sm" onclick="resOpenModal()">+ Nueva reserva</button>`
       :`<button class="btn btn-pri btn-sm" onclick="menOpenModal()">+ Nuevo menú</button>`}
     </div>
   </div>
@@ -24,8 +25,9 @@ function vEscandallos(){
     <button class="tab ${escTab==='escandallos'?'act':''}" onclick="S._escSubTab='escandallos';renderAdminContent()">Escandallos</button>
     <button class="tab ${escTab==='menus'?'act':''}" onclick="S._escSubTab='menus';renderAdminContent()">🍽 Menús</button>
     <button class="tab ${escTab==='cartas'?'act':''}" onclick="S._escSubTab='cartas';renderAdminContent()">📋 Cartas</button>
+    <button class="tab ${escTab==='reservas'?'act':''}" onclick="S._escSubTab='reservas';renderAdminContent()">📅 Reservas</button>
   </div>
-  ${escTab==='cartas'?`
+  ${escTab==='reservas'?resTabHTML():escTab==='cartas'?`
   <div class="esc-filtros">
     <input type="text" id="car-search" placeholder="Buscar carta..." oninput="cartaRender()" />
     <select id="car-local-filter" onchange="cartaRender()"><option value="">Todos los locales</option>${cfg.users.map(u=>`<option>${u.restaurant}</option>`).join('')}</select>
@@ -61,6 +63,9 @@ function vEscandallos(){
   </div>
   <div id="esc-grid" class="esc-grid"><p style="color:var(--mut)">Cargando...</p></div>
   </div>`}
+
+  <!-- MODAL RESERVA -->
+  ${resModalHTML()}
 
   <!-- MODAL CARTA -->
   ${cartaModalHTML()}
@@ -229,6 +234,8 @@ function initEscandallos(){
   escRender();
   menRender();
   cartaRender();
+  resRender();
+  resInitListener();
   if(_escInit||!fbDb) return;
   _escInit=true;
   fbDb.ref('escandallos').on('value', snap=>{
@@ -236,6 +243,7 @@ function initEscandallos(){
     escRender();
     menRender();
     cartaRender();
+    resRender();
     if(_cartaDraft) cartaRenderAll();
     if(S.view==='order' && S.orderTab==='escandallos') render();
   });
@@ -249,6 +257,7 @@ function initEscandallos(){
     fbDb.ref('menus').on('value', snap=>{
       _menAllData = snap.val() || {};
       menRender();
+      resRender();
       if(S.view==='order' && S.orderTab==='escandallos') render();
     });
   }
